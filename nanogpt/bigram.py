@@ -2,15 +2,23 @@ import torch
 import torch.nn as nn
 from torch.nn import functional as F
 from pathlib import Path
+from datetime import datetime
 
-BATCH_SIZE = 32
-BLOCK_SIZE = 8
-MAX_ITERS = 10000
-EVAL_INTERVAL = 500
-LEARNING_RATE = 1e-2
+BATCH_SIZE = 64
+BLOCK_SIZE = 256
+N_EMBD = 384
+N_LAYER = 6
+N_HEADS = 6
+
+MAX_ITERS = 5000
+LEARNING_RATE = 3e-4
+DROPOUT = 0.2
 DEVICE = "cuda" if torch.cuda.is_available() else "cpu"
-print(DEVICE)
+
+EVAL_INTERVAL = 500
 EVAL_ITERS = 200
+
+START_TIME = datetime.now()
 
 torch.manual_seed(1337)
 
@@ -55,15 +63,95 @@ def estimate_loss():
     model.train()
     return out
 
+class Head(nn.Module):
+
+    def __init__(self, head_size):
+        super().__init__()
+        self.query = nn.Linear(N_EMBD, head_size, bias=False)
+        self.key = nn.Linear(N_EMBD, head_size, bias=False)
+        self.value = nn.Linear(N_EMBD, head_size, bias=False)
+        self.register_buffer("tril", torch.tril(torch.ones(BLOCK_SIZE, BLOCK_SIZE)))
+
+        self.dropout = nn.Dropout(DROPOUT)
+
+    def forward(self, x):
+        B,T,C = x.shape
+        q = self.query(x)
+        k = self.query(x)
+        wei = q @ k.transpose(-1, -2) *C**-0.5
+        wei = wei.masked_fill(self.tril[:T, :T] == 0, float("-inf")) #type:ignore
+        wei = F.softmax(wei, -1)
+        wei = self.dropout(wei)
+        v = self.value(x)
+        out = wei @ v
+        return out
+
+class MultiHeadAttention(nn.Module):
+
+    def __init__(self, num_heads, head_size):
+        super().__init__()
+        self.heads = nn.ModuleList((Head(head_size) for _ in range(num_heads)))
+        self.proj = nn.Linear(N_EMBD, N_EMBD)
+        self.dropout = nn.Dropout(DROPOUT)
+
+    def forward(self, x):
+        out = torch.cat([h(x) for h in self.heads], dim=-1)
+        out = self.dropout(self.proj(out))
+        return out
+
+class FeedForward(nn.Module):
+
+    def __init__(self, n_embd):
+        super().__init__()
+        self.net = nn.Sequential(
+            nn.Linear(n_embd, 4 * n_embd),
+            nn.ReLU(),
+            nn.Linear(4 * n_embd, n_embd),
+            nn.Dropout(DROPOUT),
+        )
+
+    def forward(self, x):
+        out = self.net(x)
+        return out
+
+class Block(nn.Module):
+
+    def __init__(self, n_embd, n_head):
+        super().__init__()
+
+        head_size = n_embd // n_head
+        self.sa = MultiHeadAttention(n_head, head_size)
+        self.ffwd = FeedForward(n_embd)
+        self.ln1 = nn.LayerNorm(n_embd)
+        self.ln2 = nn.LayerNorm(n_embd)
+
+    def forward(self, x):
+        x = x + self.sa(self.ln1(x))
+        x = x + self.ffwd(self.ln2(x))
+        return x
+
+
 # Very simple bigram model
 class BigramLanguageModel(nn.Module):
 
-    def __init__(self, vocab_size):
+    def __init__(self):
         super().__init__()
-        self.token_embedding_table = nn.Embedding(vocab_size, vocab_size)
-
+        self.token_embedding_table = nn.Embedding(vocab_size, N_EMBD)
+        self.position_embedding_table = nn.Embedding(vocab_size, N_EMBD)
+        self.blocks = nn.Sequential(*[Block(N_EMBD, n_head=N_HEADS) for _ in range(N_LAYER)]
+        )
+        self.ln_f = nn.LayerNorm(N_EMBD)
+        self.lm_head = nn.Linear(N_EMBD, vocab_size)
+        
     def forward(self, idx, targets=None):
-        logits = self.token_embedding_table(idx)
+        B,T = idx.shape
+
+        tok_emb = self.token_embedding_table(idx)
+        pos_emb = self.position_embedding_table(idx)
+        x = tok_emb + pos_emb
+        x = self.blocks(x)
+        x = self.ln_f(x) #type:ignore
+        logits = self.lm_head(x)
         
         if targets is None:
             loss = None
@@ -77,24 +165,32 @@ class BigramLanguageModel(nn.Module):
 
     def generate(self, idx, max_new_tokens):
         for _ in range(max_new_tokens):
-            logits, _ = self(idx)
+            idx_cond = idx[:, -BLOCK_SIZE:]
+            logits, _ = self(idx_cond)
             logits = logits[:, -1, :]
             probs = F.softmax(logits, dim=1)
             idx_next = torch.multinomial(probs, num_samples=1)
             idx = torch.cat((idx, idx_next), dim=1)
         return idx
 
-model = BigramLanguageModel(vocab_size)
+model = BigramLanguageModel()
 m = model.to(DEVICE)
 
 # Create a PyTorch optimizer
 optimizer = torch.optim.AdamW(m.parameters(), lr=1e-3)
 
+timestamps = [datetime.now()]
+
 for iter in range(MAX_ITERS):
 
     if iter % EVAL_INTERVAL == 0:
+        t = datetime.now()
+        rtm, rts = divmod((t - timestamps[0]).total_seconds(), 60)
+        itm, its = divmod((t - timestamps[-1]).total_seconds(), 60)
+        timestamps.append(t)
         est_losses = estimate_loss()
         print(f"After {iter} iterations: Train loss: {est_losses["train"]:.4f} Val loss: {est_losses["val"]:.4f}")
+        print(f"Current Runtime: {rtm}min {rts}s   Current Iteration: {itm}min {its}s")
 
     xb, yb = get_batch("train")
 
