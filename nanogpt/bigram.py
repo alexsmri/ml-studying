@@ -132,7 +132,7 @@ class Block(nn.Module):
 
 
 # Very simple bigram model
-class BigramLanguageModel(nn.Module):
+class Transformer(nn.Module):
 
     def __init__(self):
         super().__init__()
@@ -173,7 +173,7 @@ class BigramLanguageModel(nn.Module):
             idx = torch.cat((idx, idx_next), dim=1)
         return idx
 
-model = BigramLanguageModel()
+model = Transformer()
 m = model.to(DEVICE)
 
 # Create a PyTorch optimizer
