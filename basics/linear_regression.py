@@ -97,7 +97,7 @@ reg = LinearRegression(y0=y0_base, m0=m0_base)
 r2, p = reg.get_stats()
 control = linregress(reg.xs, reg.ys)
 
-print(f"P-Values | Mine: {p:.10f}| Scipy: {control.pvalue:.10f}")
+print(f"P-Values | Mine: {p:.10f}| Scipy: {control.pvalue:.10f}") #type:ignore
 
 # Plotting the data
 plt.scatter(reg.xs, reg.ys)
