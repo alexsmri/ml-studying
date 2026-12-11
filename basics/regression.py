@@ -1,9 +1,9 @@
 import random
 import matplotlib.pyplot as plt
-from numpy import log
+from scipy.stats import t, linregress
 
 # Defining the constants:
-ITERATIONS = 50000
+ITERATIONS = 100000
 LR = 1e-4
 EVAL_ITR = 100
 
@@ -28,7 +28,7 @@ class LinearRegression:
 
         # Build y0, m0
         if all([y0,m0]):
-            self.m0, self.y0, self.lossi = y0, m0, []
+            self.y0, self.m0, self.lossi = y0, m0, []
         else:
             self.m0, self.y0, self.lossi = self.train_regression()
             self.lossi = []
@@ -72,15 +72,32 @@ class LinearRegression:
 
     def get_stats(self):
         # Drawing conclusions
-        meany = sum(self.ys) / self.n
-        vary = sum([(y-meany)**2 for y in self.ys]) / self.n
-        vardata = sum([(y-self.regres(x))**2 for x, y in zip(self.xs, self.ys)]) / self.n
-        rsqr = (vary - vardata) / vary
-        return rsqr
+        mean_y = sum(self.ys) / self.n
+        mean_x = sum(self.xs) / self.n
+        ss_x = sum((x-mean_x)**2 for x in self.xs)
+        ss_data = sum((y-mean_y)**2 for y in self.ys)
+        ss_fit = sum((y-self.regres(x))**2 for x, y in zip(self.xs, self.ys))
 
-         
-reg = LinearRegression()
-print(reg.get_stats())
+        pfit = 2 # (y-intercept, slope)
+        pmean = 1 # (Only y-intercept)
+
+        # Getting R^2 (Variation in ys explained by all parameters / Variation in ys)
+        residual_var = ss_fit / (self.n - pfit)
+        rsqr = (ss_data - ss_fit) / ss_data
+
+        standard_error = (residual_var / ss_x)**0.5
+        t_statistic = self.m0 / standard_error
+        p_value = 2 * t.sf(abs(t_statistic), df=(self.n - pfit))
+        return rsqr, p_value
+
+
+y0_base = 40.47112893420098
+m0_base = 0.4565350015719623
+reg = LinearRegression(y0=y0_base, m0=m0_base)
+r2, p = reg.get_stats()
+control = linregress(reg.xs, reg.ys)
+
+print(f"P-Values | Mine: {p:.10f}| Scipy: {control.pvalue:.10f}")
 
 # Plotting the data
 plt.scatter(reg.xs, reg.ys)
