@@ -36,6 +36,7 @@ class LogisticRegression:
 
         # Utility Functions
         self.regres = lambda x: 1/(1+exp(-(self._scalex(x)*self.m0 + self.y0)))
+        self.getloss = lambda y, ypred: y*log(max(ypred, 1e-8))+(1-y)*log(1-min(ypred, 1-1e-8))
 
         return
 
@@ -49,7 +50,6 @@ class LogisticRegression:
         #getdydm0 = lambda x: x*exp(-regres(x))/(1+exp(-regres(x)))**2
         #getdydy0 = lambda x: exp(-regres(x))/(1+exp(-regres(x)))**2
         #getd = lambda dy: -1/BATCH_SIZE * sum((y/ypred - (1-y)/(1-ypred)) * dy(x) for x, y, ypred in zip(xs, ys, ypreds))
-        getloss = lambda y, ypred: y*log(max(ypred, 1e-8))+(1-y)*log(1-min(ypred, 1-1e-8))
 
         for i in range(ITERATIONS):
 
@@ -57,7 +57,7 @@ class LogisticRegression:
             xs, ys = self.get_batch(BATCH_SIZE)
             xs = [self._scalex(x) for x in xs]
             ypreds = [yprob(x) for x in xs]
-            loss = -1/BATCH_SIZE*sum(getloss(y, ypred) for y, ypred in zip(ys, ypreds))
+            loss = -1/BATCH_SIZE*sum(self.getloss(y, ypred) for y, ypred in zip(ys, ypreds))
 
             if i % EVAL_ITERATIONS == 0:
                 print(f"After {i} Iterations: Loss {loss:.8f}")
@@ -95,7 +95,12 @@ class LogisticRegression:
         return xs, ys
 
     def get_stats(self):
-        pass
+        ymean = sum(self.ys) / len(self.ys)
+        ypreds = [self.regres(x) for x in self.xs]
+        lregres = sum(self.getloss(y, ypred) for y, ypred in zip(self.ys, ypreds))
+        lnull = sum(self.getloss(y, ymean) for y in self.ys)
+        D = 2*(lregres - lnull)
+        return
 
 m = LogisticRegression()
 
