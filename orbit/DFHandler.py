@@ -19,8 +19,8 @@ class DFHandler:
         ys = []
 
         for (idx, _) in self.df.iterrows():
-            yraw = self.df.loc[idx, keyy].tolist() #type:ignore
             xraw = self.df.loc[idx, keyx].tolist() #type:ignore
+            yraw = self.df.loc[idx, keyy].tolist() #type:ignore
             xs.append(xraw)
             ys.append(yraw)
 

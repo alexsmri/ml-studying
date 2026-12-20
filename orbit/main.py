@@ -8,10 +8,14 @@ def main() -> None:
     handler = DFHandler(df)
     vis = Visualizer(df)
     xs, ys = handler.iterrows(
-        keyx=["sessions_d1", "sessions_d2", "sessions_d3"],
+        keyx="session_minutes_d1_d3",
         keyy="churn_d4_d10",
-        operations=("sum", None),
+        operations=(None, None),
     )
+
+    print(set([type(x) for x in xs]))
+
+    print(df.columns)
     vis.bubble_chart(xs, ys)
 
 
