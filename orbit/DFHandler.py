@@ -24,9 +24,6 @@ class DFHandler:
             xs.append(xraw)
             ys.append(yraw)
 
-            if idx > 5000: #type:ignore
-                break
-
         xops, yops = operations
 
         xs = xs if not xops else [OPERATIONS_LOOKUP[xops](x) for x in xs]
