@@ -1,22 +1,17 @@
+from collections.abc import Collection
+
 import pandas as pd
-from math import exp
 
 class DecisionTree:
 
     def __init__(self, df: pd.DataFrame):
         self.df = df
-        self.split_steps = 0.05
-        return
 
-    def softmax(self, logits: list[int | float]):
-        probs = [l - max(logits) for l in logits]
-        probs = [exp(p) for p in probs]
-        probs = [p / sum(probs) for p in probs]
-        return probs
-    
-    def gini_impurity(self, logits: list[int | float]):
-        probs = self.softmax(logits=logits)
-        return 1 - sum(p**2 for p in probs)
+    def gini_impurity(self, class_counts: Collection[int]) -> float:
+        total = sum(class_counts)
+        if total == 0:
+            return 0.0
+        return 1 - sum((count / total) ** 2 for count in class_counts)
 
     def get_counts(self, xs, ys):
         pairs = set((x, y) for x, y in zip(xs, ys))
@@ -27,40 +22,32 @@ class DecisionTree:
 
         return counts
 
-    def get_logits(self, xs, ys, pivot) -> list[dict]:
+    def get_logits(self, xs, ys, pivot) -> list[dict[int, int]]:
+        below = {y: 0 for y in set(ys)}
+        above = {y: 0 for y in set(ys)}
 
-        counts = self.get_counts(xs, ys)
-        below = {k: v for k, v in counts.items() if k[0] <= pivot}
-        above = {k: v for k, v in counts.items() if k[0] > pivot}
+        for (x, y), count in self.get_counts(xs, ys).items():
+            branch = below if x <= pivot else above
+            branch[y] += count
 
-        out = []
-        for dic in [below, above]:
-            
-            vcounts = {}
-            for (_, y), count in dic.items():
-                vcounts[y] += count
+        return [below, above]
 
-            out.append(vcounts)
-
-        return out
-
-    
-    def get_rule(self, xs, ys, xtype: str):
-
+    def get_rule(self, xs, ys, xtype: str) -> int | None:
         if xtype == "int":
-            rangex = max(xs) - min(xs)
-            step = 1 if rangex < 100 else int(self.split_steps*rangex)
+            if len(xs) != len(ys):
+                raise ValueError("xs and ys must contain the same number of rows")
 
             results = {}
-
-            for i in range(rangex//step):
-                pivot = min(xs) + i*step
-                logits_below, logits_above = self.get_logits(xs, ys, pivot)
-                gb = self.gini_impurity(logits_below.values()) #type:ignore
-                ga = self.gini_impurity(logits_above.values()) #type:ignore
-                n = sum([sum(l.values()) for l in [logits_above, logits_below]])
-                gini = sum(logits_below.values())/n * gb + sum(logits_above.values())/n * ga
-
-                results[pivot] = gini
-
-            return min(results.keys(), key=lambda x: results[x])
+            for pivot in sorted(set(xs))[:-1]:
+                below, above = self.get_logits(xs, ys, pivot)
+                n_below = sum(below.values())
+                n_above = sum(above.values())
+                results[pivot] = (
+                    n_below * self.gini_impurity(below.values())
+                    + n_above * self.gini_impurity(above.values())
+                ) / (n_below + n_above)
+            
+            return min(results, key=lambda pivot: results[pivot], default=None)
+        
+        else:
+            return None
